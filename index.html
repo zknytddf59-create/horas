@@ -81,6 +81,16 @@ nav button span{display:block;font-size:20px}nav button.on{color:#fff;background
 #cf .bt{display:flex;gap:10px;margin-top:16px}
 #cf .bt button{flex:1;border-radius:12px;padding:14px;font:inherit;font-weight:700;border:1px solid var(--line);background:#1a2638;color:var(--tx)}
 #cf .bt button.y{background:var(--bad);border-color:var(--bad);color:#fff}
+.cnav{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.cnav b{font-size:18px;text-transform:capitalize}
+.cnav button{width:44px;height:44px;border-radius:12px;background:#0b121d;border:1px solid var(--line);color:var(--tx);font-size:22px}
+.cgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.ch{text-align:center;font-size:12px;color:var(--mu);padding:4px 0}
+.cd{aspect-ratio:1;border-radius:10px;background:#0b121d;border:1px solid var(--line);color:var(--tx);font:inherit;font-size:15px;position:relative;padding:0}
+.cd.ok{border-color:#1d6b3b;background:#0f2a1a}.cd.pen{border-color:#7a6112;background:#2a220a}
+.cd.ok::after,.cd.pen::after{content:"";position:absolute;bottom:5px;left:50%;margin-left:-3px;width:6px;height:6px;border-radius:50%}
+.cd.ok::after{background:var(--ok)}.cd.pen::after{background:var(--y)}
+.cd.td{outline:2px solid var(--ac)}.cd.sel{background:var(--ac);border-color:var(--ac);color:#fff}
 </style>
 </head>
 <body>
@@ -154,6 +164,16 @@ nav button span{display:block;font-size:20px}nav button.on{color:#fff;background
   </div>
 </section>
 
+<section class="view" id="v-cal">
+  <div class="card">
+    <div class="cnav"><button id="c-prev" aria-label="Mes anterior">‹</button><b id="c-t"></b><button id="c-next" aria-label="Mes siguiente">›</button></div>
+    <div class="cgrid"><span class="ch">L</span><span class="ch">M</span><span class="ch">X</span><span class="ch">J</span><span class="ch">V</span><span class="ch">S</span><span class="ch">D</span></div>
+    <div class="cgrid" id="c-g"></div>
+    <p class="note">Punto amarillo: hay algún servicio pendiente de pago. Punto verde: todo pagado. Toca un día para ver el detalle.</p>
+  </div>
+  <div class="card" id="c-d" hidden></div>
+</section>
+
 <section class="view" id="v-set">
   <div class="card">
     <h2>Precios unitarios (€ brutos)</h2>
@@ -188,6 +208,7 @@ nav button span{display:block;font-size:20px}nav button.on{color:#fff;background
 <nav>
   <button data-v="home" class="on"><span>🏠</span>Inicio</button>
   <button data-v="list"><span>📋</span>Registros</button>
+  <button data-v="cal"><span>📅</span>Calendario</button>
   <button data-v="set"><span>⚙️</span>Ajustes</button>
 </nav>
 
@@ -254,7 +275,7 @@ function attach(id,f){return shrink(f).then(function(b){return putFile(id,{blob:
 
 /* ---------- Navegación ---------- */
 function show(v){
-  ["home","list","set"].forEach(function(x){$("v-"+x).classList.toggle("on",x===v)});
+  ["home","list","cal","set"].forEach(function(x){$("v-"+x).classList.toggle("on",x===v)});
   document.querySelectorAll("nav button").forEach(function(b){b.classList.toggle("on",b.dataset.v===v)});
   window.scrollTo(0,0);
 }
@@ -315,6 +336,7 @@ function render(){
       '<button class="pill at" data-act="a" data-id="'+r.id+'">📎 '+(r.a?"Ver adjunto":"Adjuntar")+'</button>'+
       '<button class="x" data-act="x" data-id="'+r.id+'" aria-label="Eliminar">✕</button></div></div>';
   }).join("")||'<div class="empty">Sin registros con este filtro.</div>';
+  calRender();
 }
 document.addEventListener("click",function(e){
   var row=e.target.closest(".row");
@@ -449,6 +471,34 @@ $("b-sync").onclick=function(){
     .then(function(){S.lastBackup=Date.now();save();toast("Enviado a Google Sheets ✔")}).catch(function(){toast("No se pudo enviar")});
 };
 
+/* ---------- Calendario ---------- */
+var cm=today().slice(0,7),cd="";
+function calRender(){
+  var p=cm.split("-"),y=+p[0],m=+p[1]-1,off=(new Date(y,m,1).getDay()+6)%7,n=new Date(y,m+1,0).getDate(),by={},h="",i;
+  $("c-t").textContent=MN[m]+" "+y;
+  S.recs.forEach(function(r){if(r.d.slice(0,7)===cm)(by[r.d]=by[r.d]||[]).push(r)});
+  for(i=0;i<off;i++)h+="<span></span>";
+  for(i=1;i<=n;i++){
+    var k=cm+"-"+String(i).padStart(2,"0"),rs=by[k],c="cd";
+    if(rs)c+=rs.every(function(r){return r.p})?" ok":" pen";
+    if(k===today())c+=" td";if(k===cd)c+=" sel";
+    h+='<button class="'+c+'" data-d="'+k+'">'+i+"</button>";
+  }
+  $("c-g").innerHTML=h;
+  var box=$("c-d");
+  if(!cd||cd.slice(0,7)!==cm){box.hidden=true;return}
+  var day=by[cd]||[],tot=0;
+  day.forEach(function(r){tot+=amt(r)});
+  box.innerHTML="<h2>"+fdate(cd)+"</h2>"+(day.length?day.map(function(r){
+    return '<div class="it"><div class="t"><div><b>'+desc(r)+'</b>'+(r.x?'<div class="n">'+esc(r.x)+"</div>":"")+'</div><div class="m"><b>'+eur(amt(r))+'</b></div></div>'+
+      '<div class="act"><span class="pill '+(r.p?"ok":"pen")+'">'+(r.p?"✔ Pagada":"● Pendiente")+"</span>"+(r.a?'<button class="pill at" data-id="'+r.id+'">📎 Ver adjunto</button>':"")+"</div></div>";
+  }).join("")+(day.length>1?'<div class="it"><div class="t"><b>Total del día</b><div class="m"><b>'+eur(tot)+"</b></div></div></div>":""):'<div class="empty">Sin servicios este día.</div>');
+  box.hidden=false;
+}
+$("c-g").onclick=function(e){var b=e.target.closest("button");if(!b)return;cd=b.dataset.d;calRender();$("c-d").scrollIntoView({behavior:"smooth",block:"nearest"})};
+$("c-d").onclick=function(e){var b=e.target.closest("button");if(b)view(+b.dataset.id)};
+function calMove(dm){var p=cm.split("-"),d=new Date(+p[0],+p[1]-1+dm,1);cm=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");cd="";calRender()}
+$("c-prev").onclick=function(){calMove(-1)};$("c-next").onclick=function(){calMove(1)};
 /* ---------- Persistencia ---------- */
 if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().catch(function(){})}
 document.addEventListener("visibilitychange",function(){if(document.visibilityState==="hidden")save()});
