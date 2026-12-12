@@ -162,7 +162,7 @@ nav button span{display:block;font-size:20px}nav button.on{color:#fff;background
     <label for="p-f">Hora extra festiva</label><input class="pi" data-k="f" id="p-f" type="number" inputmode="decimal" step="0.01" min="0">
     <label for="p-jd">Juicio diurno</label><input class="pi" data-k="jd" id="p-jd" type="number" inputmode="decimal" step="0.01" min="0">
     <label for="p-jn">Juicio nocturno</label><input class="pi" data-k="jn" id="p-jn" type="number" inputmode="decimal" step="0.01" min="0">
-    <p class="note">Se guardan solos al escribir. El importe se recalcula en todo el histórico.</p>
+    <p class="note">Se guardan solos al escribir. Un cambio de precio solo afecta a los registros nuevos: los ya guardados mantienen el precio del momento en que se hicieron.</p>
   </div>
   <div class="card">
     <h2>Guardado y copia de seguridad</h2>
@@ -210,7 +210,7 @@ function load(){
     var o=JSON.parse(raw),p=o.prices||{};
     if(p.j!=null&&p.jd==null){p.jd=p.j;p.jn=p.j}delete p.j;
     d.prices=Object.assign(d.prices,p);d.url=o.url||"";d.lastBackup=o.lastBackup||0;
-    d.recs=(Array.isArray(o.recs)?o.recs:[]).map(norm);
+    d.recs=(Array.isArray(o.recs)?o.recs:[]).map(function(r){return norm(r,d.prices)});
   }catch(e){}}
   return d;
 }
@@ -224,16 +224,17 @@ function fdate(s){var p=s.split("-");return p[2]+"/"+p[1]+"/"+p[0]}
 function esc(t){return String(t).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function mlabel(m){var p=m.split("-");return MN[+p[1]-1]+" "+p[0]}
 function toast(m){var t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(function(){t.classList.remove("on")},2400)}
-function norm(r){
+function norm(r,pr){
   if(!r.u){var u={},t=r.t==="j"?"jd":r.t;if(t&&r.q>0)u[t]=r.q;r.u=u}
-  delete r.t;delete r.q;r.p=!!r.p;r.a=r.a||null;return r;
+  delete r.t;delete r.q;r.p=!!r.p;r.a=r.a||null;
+  if(!r.pr||typeof r.pr!=="object")r.pr=Object.assign({},pr);return r;
 }
 function ask(msg,yes,cb){
   $("cf-m").textContent=msg;$("cf-y").textContent=yes;$("cf").hidden=false;
   $("cf-n").onclick=function(){$("cf").hidden=true};
   $("cf-y").onclick=function(){$("cf").hidden=true;cb()};
 }
-function amt(r){return ORD.reduce(function(a,k){return a+(r.u[k]||0)*(S.prices[k]||0)},0)}
+function amt(r){return ORD.reduce(function(a,k){return a+(r.u[k]||0)*((r.pr&&r.pr[k])||0)},0)}
 function desc(r){return ORD.filter(function(k){return r.u[k]>0}).map(function(k){return num(r.u[k])+" "+LBL[k]}).join(" + ")}
 
 /* ---------- Almacén de archivos (IndexedDB) ---------- */
@@ -376,7 +377,7 @@ $("f-save").onclick=function(){
   var d=$("f-date").value,u=fvals();
   if(!d){toast("Indica el día");return}
   if(!Object.keys(u).length){toast("Indica horas o juicios");return}
-  var id=Date.now(),r={id:id,d:d,u:u,x:$("f-note").value.trim(),p:false,a:null};
+  var id=Date.now(),r={id:id,d:d,u:u,x:$("f-note").value.trim(),p:false,a:null,pr:Object.assign({},S.prices)};
   var done=function(){
     S.recs.push(r);save();pending=null;$("f-file").value="";document.querySelectorAll(".fq").forEach(function(i){i.value=""});$("f-note").value="";
     prev();fillScope();render();openForm(false);window.scrollTo(0,0);toast("Guardado ✔");
@@ -432,7 +433,7 @@ $("b-file").onchange=function(){
     Promise.all(old).then(function(){
       var p=o.prices||{};if(p.j!=null&&p.jd==null){p.jd=p.j;p.jn=p.j}delete p.j;
       S=JSON.parse(JSON.stringify(DEF));S.prices=Object.assign(S.prices,p);S.url=o.url||"";
-      S.recs=o.recs.map(norm);
+      S.recs=o.recs.map(function(r){return norm(r,S.prices)});
       var fs=o.files||{};
       return Promise.all(Object.keys(fs).map(function(id){return fetch(fs[id].data).then(function(x){return x.blob()}).then(function(b){return putFile(+id,{blob:b,name:fs[id].name,type:fs[id].type})}).catch(function(){})}));
     }).then(function(){save();fillScope();fillPrices();render();prev();toast("Copia importada ✔")});
@@ -455,7 +456,7 @@ window.addEventListener("pagehide",save);
 
 /* ---------- Inicio ---------- */
 $("f-date").value=today();
-fillScope();fillPrices();prev();render();info();
+fillScope();fillPrices();prev();render();save();
 })();
 </script>
 </body>
